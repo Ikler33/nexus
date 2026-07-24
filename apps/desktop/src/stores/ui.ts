@@ -143,6 +143,8 @@ export interface UIState {
   closeTasks: () => void;
   toggleTasks: () => void;
   closeInbox: () => void;
+  /** Открыть «Входящие» (U11: toast после capture / явный open, не toggle). */
+  openInbox: () => void;
   toggleInbox: () => void;
   closeDigest: () => void;
   toggleDigest: () => void;
@@ -429,6 +431,10 @@ export const useUIStore = create<UIState>((set) => ({
       return open ? { ...TRAP_OVERLAYS_CLOSED, tasksOpen: true } : { tasksOpen: false };
     }),
   closeInbox: () => set({ inboxOpen: false }),
+  openInbox: () => {
+    logUi('inbox:open');
+    set({ ...TRAP_OVERLAYS_CLOSED, inboxOpen: true });
+  },
   toggleInbox: () =>
     set((s) => {
       const open = !s.inboxOpen;

@@ -4,12 +4,12 @@ import { useTranslation } from 'react-i18next';
 import { appendCapture } from '../../lib/daily';
 import { useToastStore } from '../../stores/toast';
 import { useUIStore } from '../../stores/ui';
-import { useWorkspaceStore } from '../../stores/workspace';
 import styles from './QuickCapture.module.css';
 
 /**
  * Quick-capture (CAP-2, ⌘⇧N): мини-модалка мгновенной записи мысли в `Inbox.md` БЕЗ открытия файла.
  * Enter — дозаписать строкой «- HH:MM …» и закрыть; Esc — отмена. Захват без трения (провал аудита).
+ * U11: toast-действие открывает панель Inbox (разбор), не файл Inbox.md.
  */
 export function QuickCapture() {
   const open = useUIStore((s) => s.captureOpen);
@@ -25,12 +25,12 @@ export function QuickCapture() {
     setText('');
     if (!v) return;
     void appendCapture(v).then(() => {
-      // Подтверждение захвата (TOAST-1) + действие «Открыть Inbox».
+      // Подтверждение захвата (TOAST-1) + действие «Открыть Inbox» → панель triage (U11).
       useToastStore.getState().addToast(t('capture.saved'), {
         kind: 'success',
         action: {
           label: t('capture.openInbox'),
-          run: () => void useWorkspaceStore.getState().openFile('Inbox.md'),
+          run: () => useUIStore.getState().openInbox(),
         },
       });
     });

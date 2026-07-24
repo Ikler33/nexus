@@ -47,6 +47,13 @@
   font-size: var(--text-sm);
   font-weight: 700;
 }
+.count {
+  flex: 0 0 auto;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-xs);
+  color: var(--color-text-faint);
+}
 .spacer {
   flex: 1;
 }
@@ -83,6 +90,16 @@
 }
 .row:hover {
   background: var(--color-surface-hover);
+}
+/* U11: keyboard-selected row — same token family as FileTree/ActivityBar selection. */
+.rowSelected {
+  background: var(--color-selected);
+}
+.rowSelected:hover {
+  background: var(--color-selected);
+}
+.rowSelected .actBtn {
+  opacity: 1;
 }
 .time {
   flex: 0 0 auto;
