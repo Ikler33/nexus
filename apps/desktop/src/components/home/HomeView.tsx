@@ -29,7 +29,6 @@ import { renderBold } from '../../lib/render';
 import { relTime } from '../../lib/time';
 import { isTauri, tauriApi, type AiConfigDto, type HeatDay } from '../../lib/tauri-api';
 import { useAiFeaturesStore } from '../../stores/aiFeatures';
-import { useChatStore } from '../../stores/chat';
 import { useHomeStore } from '../../stores/home';
 import { usePrefsStore } from '../../stores/prefs';
 import { useUIStore } from '../../stores/ui';
@@ -142,17 +141,14 @@ export function HomeView() {
     closeHome();
   };
 
-  // AIP-6: «Разобрать с ИИ» — открыть чат с ГОТОВЫМ (правимым) вопросом + закреплённой заметкой-
-  // источником (если есть). Режим vault (по заметкам); НИЧЕГО не отправляется без подтверждения
-  // пользователя (только prefill композера, см. AIP-3). Инсайт → действие, а не просто уведомление.
+  // U10 / AIP-6: «Разобрать с Castor» — openAgent(seed). Multi-step work belongs in Castor
+  // (confirm gate), not only chat draft. Path context goes into the seed text (agent has no pin API).
+  // Nothing runs without user confirm in the agent composer.
   const discussInsight = (prefill: string, pin?: string) => {
-    const ui = useUIStore.getState();
-    const chat = useChatStore.getState();
-    ui.openChat();
-    ui.setAiTab('chat');
-    chat.setMode('vault');
-    if (pin && !chat.pinned.includes(pin)) chat.togglePin(pin);
-    chat.setDraft(prefill);
+    const seed = pin
+      ? `${prefill.trim()}\n\nКонтекст: [[${pin}]]`
+      : prefill.trim();
+    useUIStore.getState().openAgent(seed || undefined);
   };
 
   const newNote = async () => {

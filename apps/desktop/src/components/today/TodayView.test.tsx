@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { TodayView } from './TodayView';
@@ -115,5 +115,47 @@ describe('TodayView (TODAY-1)', () => {
     render(<TodayView />);
     fireEvent.click(await screen.findByText('Overdue board'));
     expect(openFile).toHaveBeenCalledWith('Tasks/Overdue.md');
+  });
+
+  // U10: vault:changed → auto-reload (debounced), not only manual refresh.
+  it('U10: vault:changed triggers reload of board section', async () => {
+    // Need setTimeout for 300ms debounce; keep Date frozen for due-bucket filters.
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    vi.setSystemTime(new Date(2026, 5, 18, 9, 0, 0));
+
+    let vaultCb: (() => void) | null = null;
+    vi.spyOn(tauriApi.events, 'onVaultChanged').mockImplementation(async (cb) => {
+      vaultCb = cb;
+      return () => {
+        vaultCb = null;
+      };
+    });
+    const list = vi.spyOn(tauriApi.board, 'list').mockResolvedValue(boardCards);
+    render(<TodayView />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(await screen.findByText('Overdue board')).toBeInTheDocument();
+    const callsAfterMount = list.mock.calls.length;
+    list.mockResolvedValue([
+      ...boardCards,
+      {
+        path: 'Tasks/New.md',
+        title: 'New after change',
+        status: 'todo',
+        project: null,
+        priority: null,
+        due: '2026-06-18',
+        tags: [],
+      },
+    ]);
+    expect(vaultCb).toBeTruthy();
+    vaultCb!();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(350);
+      await Promise.resolve();
+    });
+    expect(await screen.findByText('New after change')).toBeInTheDocument();
+    expect(list.mock.calls.length).toBeGreaterThan(callsAfterMount);
   });
 });

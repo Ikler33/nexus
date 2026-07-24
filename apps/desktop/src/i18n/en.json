@@ -439,7 +439,7 @@
     "driftTitle": "Focus drift",
     "driftEmpty": "No analysis yet — hit “refresh” and the model will compare your current focus with your goals.",
     "insightsOff": "Insights are off. Enable them in Settings → AI.",
-    "discussWithAi": "Discuss with AI",
+    "discussWithAi": "Discuss with Castor",
     "discussDriftPrompt": "How do I refocus on my goals? Here's the current drift: {{drift}}"
   },
   "tagSuggest": {
