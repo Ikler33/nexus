@@ -136,4 +136,54 @@ describe('InboxPanel (U11 triage)', () => {
       expect(mockDiscard).toHaveBeenCalledWith({ line: 5, time: '11:00', text: 'trash-me' }),
     );
   });
+
+  // Adversary blocker 1: key-repeat must not double-fire actions.
+  it('key-repeat t не стартует второй toTask', async () => {
+    mockLoad.mockResolvedValue([{ line: 2, time: '09:00', text: 'once' }]);
+    let resolveTask!: (v: boolean) => void;
+    mockToTask.mockImplementation(
+      () =>
+        new Promise<boolean>((r) => {
+          resolveTask = r;
+        }),
+    );
+    render(<InboxPanel />);
+    await screen.findByText('once');
+    const dialog = screen.getByRole('dialog');
+    fireEvent.keyDown(dialog, { key: 't' });
+    fireEvent.keyDown(dialog, { key: 't', repeat: true });
+    fireEvent.keyDown(dialog, { key: 't' }); // second real press while acting — also blocked
+    expect(mockToTask).toHaveBeenCalledTimes(1);
+    resolveTask(true);
+    await waitFor(() => expect(mockToTask).toHaveBeenCalledTimes(1));
+  });
+
+  // Adversary blocker 2: stale soft-reload must not overwrite fresher list.
+  it('поздний stale loadInbox не перетирает свежий список', async () => {
+    let resolveSlow!: (v: { line: number; time: string; text: string }[]) => void;
+    const slow = new Promise<{ line: number; time: string; text: string }[]>((r) => {
+      resolveSlow = r;
+    });
+    mockLoad
+      .mockResolvedValueOnce([{ line: 1, time: '09:00', text: 'initial' }])
+      .mockReturnValueOnce(slow as never)
+      .mockResolvedValueOnce([{ line: 2, time: '10:00', text: 'fresh-after-action' }]);
+
+    render(<InboxPanel />);
+    await screen.findByText('initial');
+    const dialog = screen.getByRole('dialog');
+    // Start soft reload (r) that will complete LATE with stale snapshot
+    fireEvent.keyDown(dialog, { key: 'r' });
+    await waitFor(() => expect(mockLoad).toHaveBeenCalledTimes(2));
+    // Action reload finishes first with fresh list
+    mockToTask.mockResolvedValue(true);
+    fireEvent.keyDown(dialog, { key: 't' });
+    await waitFor(() => expect(mockToTask).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getByText('fresh-after-action')).toBeInTheDocument());
+    // Now stale soft reload resolves with old data — must NOT win
+    resolveSlow([{ line: 1, time: '09:00', text: 'STALE-GHOST' }]);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByText('STALE-GHOST')).toBeNull();
+    expect(screen.getByText('fresh-after-action')).toBeInTheDocument();
+  });
 });

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { FilePlus, Inbox, ListChecks, RefreshCw, Trash2, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
@@ -20,6 +20,8 @@ function clampIndex(i: number, len: number): number {
  * Панель «Входящие» (INBOX-1 + U11 triage ritual): строки быстрого захвата из Inbox.md (CAP-2) с
  * действиями «В задачу» / «В заметку» / «Удалить» + клавиатура j/k · t/n/d · r · Esc, selected row,
  * count, auto-reload на vault:changed. Офлайн, строгий CSP (текст как узлы).
+ *
+ * Adversary fix: action lock + ignore key-repeat; monotonic reload generation (stale load ignored).
  */
 export function InboxPanel() {
   const { t } = useTranslation();
@@ -29,13 +31,23 @@ export function InboxPanel() {
   const [items, setItems] = useState<InboxItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedIndex, setSelectedIndex] = useState(0);
+  /** Blocks concurrent toTask/toNote/discard (keyboard repeat / double-tap). */
+  const actingRef = useRef(false);
+  /** Monotonic generation: later loadInbox must not overwrite a fresher snapshot. */
+  const reloadGen = useRef(0);
 
-  const reload = useCallback(async () => {
-    setLoading(true);
+  const reload = useCallback(async (opts?: { soft?: boolean }) => {
+    const soft = opts?.soft === true;
+    const gen = ++reloadGen.current;
+    if (!soft) setLoading(true);
     try {
-      setItems(await loadInbox());
+      const next = await loadInbox();
+      if (gen !== reloadGen.current) return; // stale response
+      setItems(next);
     } finally {
-      setLoading(false);
+      if (gen === reloadGen.current && !soft) setLoading(false);
+      // soft: leave loading as-is (usually false after first paint)
+      if (gen === reloadGen.current && soft) setLoading(false);
     }
   }, []);
 
@@ -48,15 +60,15 @@ export function InboxPanel() {
     setSelectedIndex((i) => clampIndex(i, items.length));
   }, [items]);
 
-  // U11: while open, vault edits (capture, external) re-load inbox — debounce ~300ms like Today.
+  // U11: while open, vault edits (capture on disk path) re-load inbox — soft, debounced.
   useEffect(() => {
     let alive = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const schedule = () => {
-      if (!alive) return;
+      if (!alive || actingRef.current) return;
       clearTimeout(timer);
       timer = setTimeout(() => {
-        if (alive) void reload();
+        if (alive && !actingRef.current) void reload({ soft: true });
       }, 300);
     };
     let unlisten = () => {};
@@ -75,18 +87,24 @@ export function InboxPanel() {
   }, [reload]);
 
   /** Применяет действие; после успеха «В заметку» закрывает панель (открылась заметка), иначе —
-   *  перезагружает список (строки сдвинулись / дрейф). */
+   *  перезагружает список (строки сдвинулись / дрейф). Serialized via actingRef. */
   const run = async (
     item: InboxItem,
     action: (i: InboxItem) => Promise<boolean>,
     navigates = false,
   ) => {
-    const ok = await action(item);
-    if (ok && navigates) {
-      close();
-      return;
+    if (actingRef.current) return;
+    actingRef.current = true;
+    try {
+      const ok = await action(item);
+      if (ok && navigates) {
+        close();
+        return;
+      }
+      await reload({ soft: true });
+    } finally {
+      actingRef.current = false;
     }
-    void reload();
   };
 
   const selected = items[selectedIndex];
@@ -95,6 +113,9 @@ export function InboxPanel() {
     const target = e.target as HTMLElement | null;
     const tag = target?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || target?.isContentEditable) return;
+    // OS key-repeat must not fire t/n/d twice (duplicate daily tasks).
+    if (e.repeat) return;
+    if (actingRef.current) return;
 
     const key = e.key;
     if (key === 'j' || key === 'ArrowDown') {
@@ -109,11 +130,10 @@ export function InboxPanel() {
     }
     if (key === 'r') {
       e.preventDefault();
-      void reload();
+      void reload({ soft: true });
       return;
     }
     if (key === 'Escape') {
-      // Focus trap already handles Esc; keep preventDefault if we ever own it.
       e.preventDefault();
       close();
       return;
@@ -160,7 +180,7 @@ export function InboxPanel() {
           <span className={styles.spacer} />
           <button
             className={styles.iconBtn}
-            onClick={() => void reload()}
+            onClick={() => void reload({ soft: true })}
             title={t('inbox.refresh')}
             aria-label={t('inbox.refresh')}
           >

@@ -11,6 +11,8 @@
 - **QuickCapture toast:** action opens Inbox panel (`openInbox`), not `Inbox.md` file.
 - **InboxPanel:** keyboard ritual j/k · t/n/d · r · Esc; selected row + aria-selected; header count;
   auto-reload on `vault:changed` (300ms debounce) while open.
+- **Adversary fix:** action lock + ignore `keydown.repeat` (no double toTask); monotonic reload generation
+  (stale loadInbox cannot overwrite fresher list); soft reload after actions.
 - i18n `inbox.count`; CSS `.rowSelected` via `--color-selected`.
 
 ### Улучшено · U10 Daily loop polish (Today + Home→Castor)
