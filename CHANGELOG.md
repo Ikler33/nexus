@@ -6,6 +6,13 @@
 
 ## [Unreleased]
 
+### Улучшено · U11 Inbox triage ritual
+
+- **QuickCapture toast:** action opens Inbox panel (`openInbox`), not `Inbox.md` file.
+- **InboxPanel:** keyboard ritual j/k · t/n/d · r · Esc; selected row + aria-selected; header count;
+  auto-reload on `vault:changed` (300ms debounce) while open.
+- i18n `inbox.count`; CSS `.rowSelected` via `--color-selected`.
+
 ### Улучшено · U10 Daily loop polish (Today + Home→Castor)
 
 - **Today:** auto-refresh on `vault:changed` + window `focus` (300ms debounce); manual refresh stays.

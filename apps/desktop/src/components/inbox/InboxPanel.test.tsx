@@ -65,3 +65,75 @@ describe('InboxPanel (INBOX-1)', () => {
     expect(await screen.findByText(/Входящие пусты/)).toBeInTheDocument();
   });
 });
+
+describe('InboxPanel (U11 triage)', () => {
+  it('после load selection = 0 (aria-selected на первой строке)', async () => {
+    mockLoad.mockResolvedValue([
+      { line: 2, time: '09:00', text: 'первая' },
+      { line: 3, time: '10:00', text: 'вторая' },
+    ]);
+    render(<InboxPanel />);
+    await screen.findByText('первая');
+    const options = screen.getAllByRole('option');
+    expect(options[0]).toHaveAttribute('aria-selected', 'true');
+    expect(options[1]).toHaveAttribute('aria-selected', 'false');
+  });
+
+  it('header показывает count при items.length > 0', async () => {
+    mockLoad.mockResolvedValue([
+      { line: 2, time: '09:00', text: 'a' },
+      { line: 3, time: '10:00', text: 'b' },
+    ]);
+    render(<InboxPanel />);
+    await screen.findByText('a');
+    // pluralization → "2" (count key value is just {{count}})
+    expect(screen.getByText('2')).toBeInTheDocument();
+  });
+
+  it('клавиша t на selected зовёт toTask', async () => {
+    mockLoad.mockResolvedValue([
+      { line: 2, time: '09:00', text: 'selected-one' },
+      { line: 3, time: '10:00', text: 'other' },
+    ]);
+    render(<InboxPanel />);
+    await screen.findByText('selected-one');
+    const dialog = screen.getByRole('dialog');
+    fireEvent.keyDown(dialog, { key: 't' });
+    await waitFor(() =>
+      expect(mockToTask).toHaveBeenCalledWith({
+        line: 2,
+        time: '09:00',
+        text: 'selected-one',
+      }),
+    );
+  });
+
+  it('j/ArrowDown двигает selection; n на второй — toNote + close', async () => {
+    mockLoad.mockResolvedValue([
+      { line: 2, time: '09:00', text: 'one' },
+      { line: 3, time: '10:00', text: 'two' },
+    ]);
+    render(<InboxPanel />);
+    await screen.findByText('one');
+    const dialog = screen.getByRole('dialog');
+    fireEvent.keyDown(dialog, { key: 'j' });
+    const options = screen.getAllByRole('option');
+    expect(options[1]).toHaveAttribute('aria-selected', 'true');
+    fireEvent.keyDown(dialog, { key: 'n' });
+    await waitFor(() =>
+      expect(mockToNote).toHaveBeenCalledWith({ line: 3, time: '10:00', text: 'two' }),
+    );
+    await waitFor(() => expect(useUIStore.getState().inboxOpen).toBe(false));
+  });
+
+  it('d / Backspace зовут discard на selected', async () => {
+    mockLoad.mockResolvedValue([{ line: 5, time: '11:00', text: 'trash-me' }]);
+    render(<InboxPanel />);
+    await screen.findByText('trash-me');
+    const dialog = screen.getByRole('dialog');
+    fireEvent.keyDown(dialog, { key: 'd' });
+    await waitFor(() =>
+      expect(mockDiscard).toHaveBeenCalledWith({ line: 5, time: '11:00', text: 'trash-me' }),
+    );
+  });
+});

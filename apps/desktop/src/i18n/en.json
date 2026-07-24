@@ -1519,6 +1519,8 @@
     "empty": "Inbox is empty. Capture thoughts with ⌘⇧N — they show up here to process.",
     "refresh": "Refresh",
     "close": "Close",
+    "count_one": "{{count}}",
+    "count_other": "{{count}}",
     "toTask": "To task (in daily note)",
     "toNote": "To new note",
     "discard": "Delete"
