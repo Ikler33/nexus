@@ -123,6 +123,36 @@ export function TodayView() {
     void load();
   }, [load]);
 
+  // U10: auto-refresh — vault edits / return to app keep «Сегодня» fresh without only manual button.
+  // Debounce coalesces bursty watcher events; ignore while a load is already in flight via loading gate in load().
+  useEffect(() => {
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const schedule = () => {
+      if (!alive) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (alive) void load();
+      }, 300);
+    };
+    let unlisten = () => {};
+    void tauriApi.events.onVaultChanged(schedule).then((fn) => {
+      if (!alive) {
+        fn();
+        return;
+      }
+      unlisten = fn;
+    });
+    const onFocus = () => schedule();
+    window.addEventListener('focus', onFocus);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+      unlisten();
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [load]);
+
   const dateLabel = useMemo(() => {
     try {
       return new Date().toLocaleDateString(i18n.language === 'ru' ? 'ru-RU' : 'en-US', {

@@ -47,7 +47,7 @@ function setAiConfig(partial: Partial<AiConfigDto>) {
 }
 
 function resetStores() {
-  useUIStore.setState({ mainView: 'home', chatOpen: false });
+  useUIStore.setState({ mainView: 'home', chatOpen: false, pendingAgentSeed: null });
   useChatStore.setState({ draft: '', pinned: [], mode: 'general', streaming: false });
   // «Инсайты» включены — проверяем рендер карточек вопросов/дрейфа с контентом (отдельный кейс ниже
   // проверяет disabled-состояние при OFF).
@@ -116,41 +116,39 @@ describe('HomeView (DP-1, макет home.jsx)', () => {
     await vi.waitFor(() => expect(useUIStore.getState().mainView).toBe('editor'));
   });
 
-  // AIP-6: «Разобрать с ИИ» на открытом вопросе → открыть чат(vault) с prefill вопроса + пином заметки.
-  it('«Разобрать с ИИ» на вопросе → чат(vault) с prefill + пин заметки', async () => {
+  // U10 / AIP-6: «Разобрать с Castor» → openAgent(seed) с контекстом заметки (не chat draft).
+  it('«Разобрать с Castor» на вопросе → agent seed + path context', async () => {
     render(<HomeView />);
     const oq = await screen.findByText(/чанк-перекрытие/); // дождались загрузки открытых вопросов
-    // Кнопка discuss именно этого вопроса (у stale-заметок теперь тоже есть discuss — AIP-хвост).
     const row = oq.closest('[class*="oqRow"]') as HTMLElement;
-    fireEvent.click(within(row).getByRole('button', { name: /Разобрать с ИИ|Discuss with AI/ }));
-    const chat = useChatStore.getState();
-    expect(chat.draft).toMatch(/чанк-перекрытие/); // композер предзаполнен текстом вопроса
-    expect(chat.mode).toBe('vault'); // режим «по заметкам»
-    expect(chat.pinned).toContain('Research/RAG Pipeline.md'); // заметка-источник закреплена
-    expect(useUIStore.getState().chatOpen).toBe(true); // чат открыт
+    fireEvent.click(within(row).getByRole('button', { name: /Разобрать с Castor|Discuss with Castor/ }));
+    expect(useUIStore.getState().mainView).toBe('agent');
+    const seed = useUIStore.getState().pendingAgentSeed;
+    expect(seed?.text).toMatch(/чанк-перекрытие/);
+    expect(seed?.text).toMatch(/Research\/RAG Pipeline\.md/);
   });
 
-  // AIP-хвост: «Разобрать с ИИ» на stale-заметке → чат(vault) с prefill-промптом + пином заметки.
-  it('«Разобрать с ИИ» на stale-заметке → чат(vault) + пин устаревшей заметки', async () => {
+  // U10: stale note → Castor seed with [[path]]
+  it('«Разобрать с Castor» на stale-заметке → agent seed + path', async () => {
     render(<HomeView />);
     const note = await screen.findByText('Roadmap Q1'); // первая stale-заметка мока
     const row = note.closest('[class*="staleRow"]') as HTMLElement;
-    fireEvent.click(within(row).getByRole('button', { name: /Разобрать с ИИ|Discuss with AI/ }));
-    const chat = useChatStore.getState();
-    expect(chat.mode).toBe('vault');
-    expect(chat.draft).toMatch(/Roadmap Q1/); // промпт упоминает заметку
-    expect(chat.pinned).toContain('Projects/Roadmap Q1.md'); // устаревшая заметка закреплена
-    expect(useUIStore.getState().chatOpen).toBe(true);
+    fireEvent.click(within(row).getByRole('button', { name: /Разобрать с Castor|Discuss with Castor/ }));
+    expect(useUIStore.getState().mainView).toBe('agent');
+    const seed = useUIStore.getState().pendingAgentSeed;
+    expect(seed?.text).toMatch(/Roadmap Q1/);
+    expect(seed?.text).toMatch(/Projects\/Roadmap Q1\.md/);
   });
 
-  // AIP-6: CTA «Разобрать с ИИ» под дрейфом → prefill с шаблоном расхождения (без пина).
-  it('«Разобрать с ИИ» на дрейфе → prefill шаблоном (без пина)', async () => {
+  // U10: drift CTA → agent seed without path pin
+  it('«Разобрать с Castor» на дрейфе → agent seed шаблоном (без path)', async () => {
     render(<HomeView />);
     await screen.findByText(/смещение фокуса|focus drift/i);
-    const discuss = screen.getAllByRole('button', { name: /Разобрать с ИИ|Discuss with AI/ });
+    const discuss = screen.getAllByRole('button', { name: /Разобрать с Castor|Discuss with Castor/ });
     fireEvent.click(discuss[discuss.length - 1]); // последний — CTA дрейфа (после вопросов)
-    expect(useChatStore.getState().draft).toMatch(/вернуть фокус/); // шаблон drift
-    expect(useChatStore.getState().pinned).toHaveLength(0); // у дрейфа нет одной заметки-источника
+    expect(useUIStore.getState().mainView).toBe('agent');
+    expect(useUIStore.getState().pendingAgentSeed?.text).toMatch(/вернуть фокус|refocus/i);
+    expect(useUIStore.getState().pendingAgentSeed?.text).not.toMatch(/Контекст: \[\[/);
   });
 
   // audit B13: error/loading из стора теперь видимы (раньше деструктуризация их игнорировала).

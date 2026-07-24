@@ -6,6 +6,13 @@
 
 ## [Unreleased]
 
+### Улучшено · U10 Daily loop polish (Today + Home→Castor)
+
+- **Today:** auto-refresh on `vault:changed` + window `focus` (300ms debounce); manual refresh stays.
+- **Home insights:** «Разобрать с Castor» → `openAgent(seed)` with `[[path]]` context (confirm-gate Castor),
+  not chat draft only. i18n label updated.
+- Checklist **line-jump** still deferred (BACKLOG TODAY-1 / coverage flakiness).
+
 ### Исправлено · U5 First-run honesty (chat / no silent AI)
 
 - **Chat pre-stream Err** «chat-провайдер не сконфигурирован» → `deniedKind: aiMissing` + i18n-баннер
