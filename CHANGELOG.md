@@ -6,6 +6,15 @@
 
 ## [Unreleased]
 
+### Добавлено · U12 Observability (health + diag export)
+
+- **Settings → About:** health block (chat/embedding/fast probes, re-check), build `branch @ hash` (+ dirty),
+  vault **name** (not absolute root).
+- **Export diagnostics…** → redacted pack `orvin.diag.v1` (endpoints URL-redacted, flags, no secrets/socket paths).
+- **Export app log…** → latest full app log (`export_news_logs`).
+- FE: `lib/diagnostics/*`, `tauriApi.diagnostics`; Rust: minimal `export_text_to_path` (≤1 MiB).
+- i18n `settings.diag.*` RU+EN.
+
 ### Улучшено · U11 Inbox triage ritual
 
 - **QuickCapture toast:** action opens Inbox panel (`openInbox`), not `Inbox.md` file.

@@ -273,6 +273,7 @@ pub fn run() {
             commands::scheduler::get_active_jobs,
             commands::scheduler::restart_scheduler,
             commands::debug::log_ui_event,
+            commands::debug::export_text_to_path,
             commands::scheduler::retry_dead_job,
             commands::scheduler::clear_dead_jobs,
             commands::settings::get_ai_config,

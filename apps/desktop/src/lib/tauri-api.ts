@@ -5,6 +5,7 @@ import { board, tasks } from './api/board';
 import { isTauri } from './api/bridge';
 import { chat } from './api/chat';
 import { contradictions } from './api/contradictions';
+import { diagnostics } from './api/diagnostics';
 import { digest } from './api/digest';
 import { egress } from './api/egress';
 import { goals, home, homeEvents } from './api/home';
@@ -47,6 +48,7 @@ export { isTauri };
 // ── Реэкспорт DTO-типов доменов (контракт баррела — потребители импортируют их из `lib/tauri-api`) ─
 export type { BuildInfo } from './api/app/types';
 export type { BackupImportReport } from './api/backup/types';
+export type { DiagPack } from './api/diagnostics/types';
 export type { FileEntry, NoteRef, TagCount, VaultInfo } from './api/vault/types';
 export type {
   BoardColumn,
@@ -165,6 +167,7 @@ export type {
 export const tauriApi = {
   app,
   backup,
+  diagnostics,
   external,
 
   // F-2a: vault-домен (`lib/api/vault/`).

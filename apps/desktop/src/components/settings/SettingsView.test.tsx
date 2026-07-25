@@ -57,6 +57,31 @@ describe('SettingsView (кросс-план #11, оболочка раздела
     expect(screen.getByText(/версия|version/i)).toBeInTheDocument();
   });
 
+  // U12: About — export diagnostics/log buttons; export diag calls tauriApi.diagnostics.
+  it('About (U12): показывает кнопки экспорта и зовёт diagnostics.exportPackToFile', async () => {
+    const exportSpy = vi
+      .spyOn(tauriApi.diagnostics, 'exportPackToFile')
+      .mockResolvedValue('orvin-diag.json');
+    useUIStore.setState({ settingsSection: 'about' });
+    render(<SettingsView />);
+
+    expect(
+      screen.getByRole('button', { name: /экспорт диагностики|export diagnostics/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /экспорт журнала|export app log/i }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/^(состояние|health)$/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /экспорт диагностики|export diagnostics/i }));
+    await vi.waitFor(() => expect(exportSpy).toHaveBeenCalledTimes(1));
+    const pack = exportSpy.mock.calls[0]?.[0] as { schema?: string; vault?: { root?: unknown } };
+    expect(pack?.schema).toBe('orvin.diag.v1');
+    expect(pack?.vault && 'root' in pack.vault).toBe(false);
+
+    exportSpy.mockRestore();
+  });
+
   it('AI-секция (слайс 2): рендерит форму, проверяет связь и сохраняет', async () => {
     useUIStore.setState({ settingsSection: 'ai' });
     render(<SettingsView />);
