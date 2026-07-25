@@ -643,7 +643,11 @@ function AboutSection() {
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [cfgSnap, setCfgSnap] = useState<AiConfigDto | null>(null);
+  /** True when vault open but getAiConfig failed — probes skipped without pretending config is empty-defaults. */
+  const [cfgLoadFailed, setCfgLoadFailed] = useState(false);
   const reqId = useRef(0);
+  /** Sync guard: double-click before re-render must not open two save dialogs. */
+  const busyRef = useRef(false);
 
   useEffect(() => {
     let alive = true;
@@ -668,6 +672,7 @@ function AboutSection() {
     if (!vaultOpen) {
       if (my === reqId.current) {
         setCfgSnap(null);
+        setCfgLoadFailed(false);
         setRows(
           ABOUT_HEALTH_ROWS.map((r) => ({
             ...r,
@@ -686,6 +691,7 @@ function AboutSection() {
     } catch {
       if (my === reqId.current) {
         setCfgSnap(null);
+        setCfgLoadFailed(true);
         setRows(
           ABOUT_HEALTH_ROWS.map((r) => ({
             ...r,
@@ -704,6 +710,7 @@ function AboutSection() {
       fast: cfg.fast,
     };
     if (my === reqId.current) {
+      setCfgLoadFailed(false);
       setCfgSnap(cfg);
       setRows(
         ABOUT_HEALTH_ROWS.map((r) => ({
@@ -754,6 +761,8 @@ function AboutSection() {
   };
 
   const doExportDiag = async () => {
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusy('diag');
     setMsg(null);
     setErr(null);
@@ -773,16 +782,20 @@ function AboutSection() {
       };
 
       let flagsCfg = cfgSnap;
+      let flagsLoadFailed = cfgLoadFailed;
       if (vaultOpen && !flagsCfg) {
         try {
           flagsCfg = await tauriApi.settings.getAiConfig();
+          flagsLoadFailed = false;
         } catch {
           flagsCfg = null;
+          flagsLoadFailed = true;
         }
       }
 
       const notes: string[] = [];
       if (!vaultOpen) notes.push('vault closed → probes skipped');
+      if (flagsLoadFailed) notes.push('ai config load failed → probes skipped; flags unknown/defaults');
       if (running) notes.push('health still running → some probes marked skipped');
 
       const pack = buildDiagPack({
@@ -818,11 +831,14 @@ function AboutSection() {
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
     } finally {
+      busyRef.current = false;
       setBusy(null);
     }
   };
 
   const doExportLog = async () => {
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusy('log');
     setMsg(null);
     setErr(null);
@@ -832,6 +848,7 @@ function AboutSection() {
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
     } finally {
+      busyRef.current = false;
       setBusy(null);
     }
   };
@@ -879,6 +896,11 @@ function AboutSection() {
         {!vaultOpen && (
           <p className={styles.aboutHealthNote} role="status">
             {t('settings.diag.vaultClosed')}
+          </p>
+        )}
+        {vaultOpen && cfgLoadFailed && (
+          <p className={styles.aboutHealthNote} role="status">
+            {t('settings.diag.cfgLoadFailed')}
           </p>
         )}
         {rows && rows.length > 0 && (

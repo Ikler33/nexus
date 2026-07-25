@@ -149,7 +149,8 @@
       "probeFail": "Fail",
       "probeUnset": "Not set",
       "probeSkipped": "Skipped",
-      "probeChecking": "Checking…"
+      "probeChecking": "Checking…",
+      "cfgLoadFailed": "Could not read AI config — probes skipped."
     },
     "on": "On",
     "off": "Off",

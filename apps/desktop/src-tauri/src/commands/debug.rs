@@ -24,6 +24,9 @@ const MAX_EXPORT_TEXT_BYTES: usize = 1_048_576;
 /// Не читает vault; не логирует content. Отклоняет oversized payload.
 #[tauri::command]
 pub async fn export_text_to_path(path: String, content: String) -> AppResult<()> {
+    if path.trim().is_empty() {
+        return Err(AppError::Msg("export path is empty".into()));
+    }
     if content.len() > MAX_EXPORT_TEXT_BYTES {
         return Err(AppError::Msg(format!(
             "export too large: {} bytes (max {MAX_EXPORT_TEXT_BYTES})",

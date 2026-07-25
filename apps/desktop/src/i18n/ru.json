@@ -149,7 +149,8 @@
       "probeFail": "Сбой",
       "probeUnset": "Не задан",
       "probeSkipped": "Пропущен",
-      "probeChecking": "Проверка…"
+      "probeChecking": "Проверка…",
+      "cfgLoadFailed": "Не удалось прочитать AI-конфиг — пробы пропущены."
     },
     "on": "Вкл",
     "off": "Выкл",
