@@ -72,7 +72,7 @@
 | Что | Приор | Откуда |
 |---|---|---|
 | skill learning-loop (curator+usage) · session-search FTS5 · субагенты/делегирование | P0 | hermes |
-| MCP-клиент · cron NL-jobs · backup/restore · observability (health/JSON-logs) | P1 | hermes/odysseus |
+| MCP-клиент · cron NL-jobs · backup/restore · ~~observability (health/JSON-logs)~~ **U12 health+diag export done** (About; not full JSON log pipeline) | P1 | hermes/odysseus |
 | multi-channel-шлюзы · email · deep-research · voice STT/TTS · cookbook hw-model-manager | post-1.0 | hermes/odysseus |
 
 ### Owner-gated security (после PROD-v1)

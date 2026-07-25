@@ -24,12 +24,15 @@ import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { changeLocale } from '../../i18n/setup';
 import { commands, eventToCombo, formatCombo, spellCombo } from '../../lib/commands';
 import { tauriApi } from '../../lib/tauri-api';
+import { buildDiagPack, classifyProbeError } from '../../lib/diagnostics';
+import type { DiagEndpointKey, DiagProbeStatus } from '../../lib/diagnostics';
 import type {
   AgentConnectionDto,
   AgentFlagsDto,
   AiConfigDto,
   AiEndpoint,
   BackupImportReport,
+  BuildInfo,
   EgressState,
   SkillList,
   WebSearchConfig,
@@ -605,19 +608,238 @@ function DataSection() {
   );
 }
 
+/** U12 health row keys — same endpoints as W-27 ConnectionBlock. */
+const ABOUT_HEALTH_ROWS: Array<{ key: DiagEndpointKey; optional: boolean }> = [
+  { key: 'chat', optional: false },
+  { key: 'embedding', optional: false },
+  { key: 'fast', optional: true },
+];
+
+type AboutHealthStatus = DiagProbeStatus | 'checking';
+
+interface AboutHealthRow {
+  key: DiagEndpointKey;
+  optional: boolean;
+  ep: AiEndpoint | null;
+  status: AboutHealthStatus;
+  errorKind?: string;
+}
+
+/**
+ * U12: About — version/build, vault name, LLM health probes, redacted diag + app log export.
+ * Reuses W-27 probe pattern (getAiConfig → testConnection, latest-wins reqId). No vault root in UI export.
+ */
 function AboutSection() {
-  const { t } = useTranslation();
-  const vaultRoot = useVaultStore((s) => s.info?.root ?? null);
+  const { t, i18n } = useTranslation();
+  const vaultInfo = useVaultStore((s) => s.info);
+  const vaultOpen = Boolean(vaultInfo);
+  const vaultName = vaultInfo?.name ?? null;
+
   const [version, setVersion] = useState('—');
+  const [build, setBuild] = useState<BuildInfo | null>(null);
+  const [rows, setRows] = useState<AboutHealthRow[] | null>(null);
+  const [running, setRunning] = useState(false);
+  const [busy, setBusy] = useState<'diag' | 'log' | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [cfgSnap, setCfgSnap] = useState<AiConfigDto | null>(null);
+  const reqId = useRef(0);
+
   useEffect(() => {
     let alive = true;
     void tauriApi.app.version().then((v) => {
       if (alive) setVersion(v);
     });
+    void tauriApi.app
+      .buildInfo()
+      .then((b) => {
+        if (alive) setBuild(b);
+      })
+      .catch(() => {});
     return () => {
       alive = false;
     };
   }, []);
+
+  const runHealth = useCallback(async () => {
+    const my = ++reqId.current;
+    setRunning(true);
+
+    if (!vaultOpen) {
+      if (my === reqId.current) {
+        setCfgSnap(null);
+        setRows(
+          ABOUT_HEALTH_ROWS.map((r) => ({
+            ...r,
+            ep: null,
+            status: 'skipped' as AboutHealthStatus,
+          })),
+        );
+        setRunning(false);
+      }
+      return;
+    }
+
+    let cfg: AiConfigDto;
+    try {
+      cfg = await tauriApi.settings.getAiConfig();
+    } catch {
+      if (my === reqId.current) {
+        setCfgSnap(null);
+        setRows(
+          ABOUT_HEALTH_ROWS.map((r) => ({
+            ...r,
+            ep: null,
+            status: 'skipped' as AboutHealthStatus,
+          })),
+        );
+        setRunning(false);
+      }
+      return;
+    }
+
+    const eps: Record<DiagEndpointKey, AiEndpoint | null> = {
+      chat: cfg.chat,
+      embedding: cfg.embedding,
+      fast: cfg.fast,
+    };
+    if (my === reqId.current) {
+      setCfgSnap(cfg);
+      setRows(
+        ABOUT_HEALTH_ROWS.map((r) => ({
+          ...r,
+          ep: eps[r.key],
+          status: 'checking' as AboutHealthStatus,
+        })),
+      );
+    }
+
+    const results = await Promise.all(
+      ABOUT_HEALTH_ROWS.map(async (r): Promise<AboutHealthRow> => {
+        const ep = eps[r.key];
+        const url = ep?.url?.trim();
+        if (!url) return { ...r, ep, status: 'unset' };
+        try {
+          await tauriApi.settings.testConnection(url);
+          return { ...r, ep, status: 'ok' };
+        } catch (e) {
+          return { ...r, ep, status: 'fail', errorKind: classifyProbeError(e) };
+        }
+      }),
+    );
+
+    if (my === reqId.current) {
+      setRows(results);
+      setRunning(false);
+    }
+  }, [vaultOpen]);
+
+  useEffect(() => {
+    void runHealth();
+  }, [runHealth]);
+
+  const probeLabel = (status: AboutHealthStatus): string => {
+    switch (status) {
+      case 'ok':
+        return t('settings.diag.probeOk');
+      case 'fail':
+        return t('settings.diag.probeFail');
+      case 'unset':
+        return t('settings.diag.probeUnset');
+      case 'skipped':
+        return t('settings.diag.probeSkipped');
+      default:
+        return t('settings.diag.probeChecking');
+    }
+  };
+
+  const doExportDiag = async () => {
+    setBusy('diag');
+    setMsg(null);
+    setErr(null);
+    try {
+      // Prefer latest completed health rows; if still checking, treat as skipped for honesty.
+      const health = rows ?? [];
+      const endpoint = (key: DiagEndpointKey) => {
+        const row = health.find((r) => r.key === key);
+        const probe: DiagProbeStatus =
+          !row || row.status === 'checking' ? 'skipped' : row.status;
+        return {
+          url: row?.ep?.url ?? null,
+          model: row?.ep?.model ?? null,
+          probe,
+          errorKind: row?.errorKind,
+        };
+      };
+
+      let flagsCfg = cfgSnap;
+      if (vaultOpen && !flagsCfg) {
+        try {
+          flagsCfg = await tauriApi.settings.getAiConfig();
+        } catch {
+          flagsCfg = null;
+        }
+      }
+
+      const notes: string[] = [];
+      if (!vaultOpen) notes.push('vault closed → probes skipped');
+      if (running) notes.push('health still running → some probes marked skipped');
+
+      const pack = buildDiagPack({
+        version: build?.version ?? version,
+        build: build ?? { version, branch: 'unknown', hash: '', dirty: false },
+        platform: typeof navigator !== 'undefined' ? navigator.platform || 'unknown' : 'unknown',
+        language: i18n.language === 'ru' ? 'ru' : 'en',
+        userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : undefined,
+        vaultOpen,
+        vaultName,
+        endpoints: {
+          chat: endpoint('chat'),
+          embedding: endpoint('embedding'),
+          fast: endpoint('fast'),
+        },
+        flags: {
+          agentAutonomy: flagsCfg?.agentAutonomy ?? null,
+          agentActuatorEnabled: flagsCfg?.agentActuatorEnabled ?? false,
+          sandboxEnabled: flagsCfg?.sandboxEnabled ?? false,
+          shellEnable: flagsCfg?.shellEnable ?? false,
+          webAllowPublicFetch: flagsCfg?.webAllowPublicFetch ?? false,
+          skillsLearningEnabled: flagsCfg?.skillsLearningEnabled ?? false,
+          delegationEnabled: flagsCfg?.delegationEnabled ?? false,
+          researchEnabled: flagsCfg?.researchEnabled ?? false,
+          connectionMode: flagsCfg?.connection?.mode ?? 'unknown',
+          localSocketConfigured: Boolean(flagsCfg?.connection?.socket?.trim()),
+        },
+        notes: notes.length ? notes : undefined,
+      });
+
+      const path = await tauriApi.diagnostics.exportPackToFile(pack);
+      if (path) setMsg(t('settings.diag.exportedTo', { path }));
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const doExportLog = async () => {
+    setBusy('log');
+    setMsg(null);
+    setErr(null);
+    try {
+      const path = await tauriApi.diagnostics.exportLatestLog();
+      if (path) setMsg(t('settings.diag.exportedTo', { path }));
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const buildLine =
+    build && (build.branch || build.hash)
+      ? `${build.branch || '—'} @ ${build.hash || '—'}`
+      : null;
 
   return (
     <div className={styles.about}>
@@ -626,9 +848,99 @@ function AboutSection() {
       <div className={styles.aboutVer}>
         {t('settings.version')} {version}
       </div>
+      {buildLine && (
+        <div className={styles.aboutBuild} title={buildLine}>
+          {t('settings.diag.build')}: {buildLine}
+          {build?.dirty ? (
+            <span className={styles.aboutDirty}> · {t('settings.diag.dirty')}</span>
+          ) : null}
+        </div>
+      )}
       <div className={styles.aboutMeta}>
-        {t('settings.vault')}: {vaultRoot ?? t('settings.noVault')}
+        {t('settings.vault')}: {vaultOpen ? (vaultName ?? t('settings.noVault')) : t('settings.noVault')}
       </div>
+
+      <section className={styles.aboutHealth} aria-label={t('settings.diag.health')}>
+        <div className={styles.aboutHealthHead}>
+          <div>
+            <div className={styles.aboutHealthTitle}>{t('settings.diag.health')}</div>
+            <div className={styles.aboutHealthSub}>{t('settings.diag.healthSub')}</div>
+          </div>
+          <button
+            type="button"
+            className={styles.ghostBtn}
+            onClick={() => void runHealth()}
+            disabled={running || busy !== null}
+          >
+            {running && <Loader2 size={14} className={styles.spin} aria-hidden />}
+            {t('settings.diag.recheck')}
+          </button>
+        </div>
+        {!vaultOpen && (
+          <p className={styles.aboutHealthNote} role="status">
+            {t('settings.diag.vaultClosed')}
+          </p>
+        )}
+        {rows && rows.length > 0 && (
+          <ul className={styles.connList} role="status" aria-live="polite">
+            {rows.map((r) => (
+              <li key={r.key} className={styles.connRow}>
+                <span
+                  className={`${styles.badge} ${
+                    r.status === 'ok' ? styles.badgeOk : r.status === 'fail' ? styles.badgeFail : ''
+                  }`}
+                  aria-hidden
+                >
+                  {r.status === 'ok'
+                    ? '✓'
+                    : r.status === 'fail'
+                      ? '✗'
+                      : r.status === 'unset' || r.status === 'skipped'
+                        ? '—'
+                        : '…'}
+                </span>
+                <span className={styles.label}>{t(`selfCheck.${r.key}`)}</span>
+                <span className={styles.connMeta}>
+                  {probeLabel(r.status)}
+                  {r.errorKind ? ` · ${r.errorKind}` : ''}
+                  {r.ep?.model ? ` · ${r.ep.model}` : ''}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <div className={styles.dataActions}>
+        <button
+          type="button"
+          className={styles.dataBtn}
+          onClick={() => void doExportDiag()}
+          disabled={busy !== null}
+        >
+          <Download size={15} aria-hidden />
+          {busy === 'diag' ? t('settings.diag.exportingDiag') : t('settings.diag.exportDiag')}
+        </button>
+        <button
+          type="button"
+          className={styles.dataBtn}
+          onClick={() => void doExportLog()}
+          disabled={busy !== null}
+        >
+          <Download size={15} aria-hidden />
+          {busy === 'log' ? t('settings.diag.exportingLog') : t('settings.diag.exportLog')}
+        </button>
+      </div>
+      {msg && (
+        <p className={styles.dataOk} role="status">
+          {msg}
+        </p>
+      )}
+      {err && (
+        <p className={styles.dataErr} role="alert">
+          {err}
+        </p>
+      )}
     </div>
   );
 }

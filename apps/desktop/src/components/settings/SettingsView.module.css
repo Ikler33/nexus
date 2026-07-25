@@ -313,6 +313,55 @@
   line-height: 1.6;
   overflow-wrap: anywhere;
 }
+.aboutBuild {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+.aboutDirty {
+  color: var(--color-warning, var(--color-text-muted));
+  font-weight: 600;
+}
+/* U12: health + export sit under centered brand block but left-align content for readability. */
+.aboutHealth {
+  width: min(100%, 440px);
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border);
+  text-align: left;
+}
+.aboutHealthHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.aboutHealthTitle {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-text);
+}
+.aboutHealthSub {
+  margin-top: 2px;
+  font-size: var(--text-xs);
+  color: var(--color-text-faint);
+  line-height: 1.4;
+}
+.aboutHealthNote {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+.about .dataActions {
+  width: min(100%, 440px);
+  margin-top: var(--space-4);
+  justify-content: center;
+}
+.about .dataOk,
+.about .dataErr {
+  width: min(100%, 440px);
+  text-align: left;
+}
 
 /* секция «AI / Модели» */
 .hint {
